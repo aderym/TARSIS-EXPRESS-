@@ -28,6 +28,7 @@ def init():
  CREATE TABLE IF NOT EXISTS shipment_items(package_id INTEGER PRIMARY KEY REFERENCES packages(id),shipment_id INTEGER REFERENCES shipments(id));
  CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY,client_id INTEGER REFERENCES users(id),seller_id INTEGER REFERENCES users(id),status TEXT DEFAULT 'Pendiente',total INTEGER,paid INTEGER DEFAULT 0,created TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS order_items(id INTEGER PRIMARY KEY,order_id INTEGER REFERENCES orders(id),product_id INTEGER REFERENCES products(id),store_id INTEGER REFERENCES users(id),qty INTEGER,price INTEGER,cost INTEGER,commission INTEGER,pickup INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS cart(client_id INTEGER REFERENCES users(id),product_id INTEGER REFERENCES products(id),seller_id INTEGER NOT NULL DEFAULT 0,qty INTEGER NOT NULL CHECK(qty>0),PRIMARY KEY(client_id,product_id,seller_id));
  CREATE TABLE IF NOT EXISTS catalog(seller_id INTEGER REFERENCES users(id),product_id INTEGER REFERENCES products(id),PRIMARY KEY(seller_id,product_id));
  CREATE TABLE IF NOT EXISTS withdrawals(id INTEGER PRIMARY KEY,seller_id INTEGER REFERENCES users(id),amount INTEGER,status TEXT DEFAULT 'Pendiente',created TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY,user_id INTEGER REFERENCES users(id),message TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -57,7 +58,7 @@ def integer(v,lo=0,hi=100000):
 def num(v):
  x=float(v); assert 0<=x<=100000; return x
 def safeimg(v):return v if v.startswith('https://') or v.startswith('/static/') else ''
-NAV={'admin':[('dashboard','Resumen'),('users','Usuarios'),('products','Productos'),('packages','Paquetes'),('shipments','Envíos'),('orders','Pedidos'),('finance','Finanzas'),('applications','Afiliaciones'),('claims','Reclamos'),('settings','Configuración'),('audit','Auditoría')], 'employee':[('dashboard','Resumen'),('packages','Paquetes'),('shipments','Envíos'),('orders','Pedidos')], 'client':[('dashboard','Mi casillero'),('shop','TARSIS SHOP'),('packages','Mis paquetes'),('shipments','Mis envíos'),('orders','Mis compras'),('claims','Reclamos')], 'seller':[('dashboard','Resumen'),('catalog','Mi catálogo'),('orders','Mis ventas'),('finance','Mis comisiones')], 'store':[('dashboard','Resumen'),('products','Mis productos'),('orders','Pedidos')], 'driver':[('dashboard','Resumen'),('shipments','Envíos')], 'accountant':[('dashboard','Resumen'),('finance','Finanzas'),('orders','Pedidos')]}
+NAV={'admin':[('dashboard','Resumen'),('users','Usuarios'),('shop','TARSIS SHOP'),('products','Productos'),('reports','Reportes'),('packages','Paquetes'),('shipments','Envíos'),('orders','Pedidos'),('finance','Finanzas'),('applications','Afiliaciones'),('claims','Reclamos'),('settings','Configuración'),('audit','Auditoría')], 'employee':[('dashboard','Resumen'),('packages','Paquetes'),('shipments','Envíos'),('orders','Pedidos')], 'client':[('dashboard','Mi casillero'),('shop','TARSIS SHOP'),('cart','Mi carrito'),('packages','Mis paquetes'),('shipments','Mis envíos'),('orders','Mis compras'),('claims','Reclamos')], 'seller':[('dashboard','Resumen'),('catalog','Mi catálogo'),('orders','Mis ventas'),('finance','Mis comisiones')], 'store':[('dashboard','Resumen'),('products','Mis productos'),('orders','Pedidos')], 'driver':[('dashboard','Resumen'),('shipments','Envíos')], 'accountant':[('dashboard','Resumen'),('finance','Finanzas'),('orders','Pedidos')]}
 class App(BaseHTTPRequestHandler):
  def log_message(self,*args):pass
  def send(self,body,status=200,typ='text/html; charset=utf-8',headers=None):
@@ -70,12 +71,15 @@ class App(BaseHTTPRequestHandler):
  def page(self,c,u,title,body):
   s=settings(c); nav= NAV[u['role']] if u else [('shop','TARSIS SHOP'),('apply','Solicitar cuenta'),('login','Iniciar sesión')]; links=''.join(f'<a href="/{a}">{E(b)}</a>' for a,b in nav); extra=f'<a href="/notifications">Notificaciones</a><a href="/profile">Mi perfil</a>'+form('logout',u['csrf'],'','Salir') if u else ''; logo=safeimg(s['logo']) or '/static/logo.png'; accent=s['accent'] if re.fullmatch('#[0-9a-fA-F]{6}',s['accent']) else '#ef7925'; self.send(f'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{E(title)} · {E(s["name"])}</title><link rel="stylesheet" href="/static/style.css"><script defer src="/static/app.js"></script></head><body style="--accent:{accent}"><header><a class="brand" href="/"> <img src="{E(logo)}" alt="Logo"> <b>{E(s["name"])}</b></a><div class="top"><span>{E(u["name"]) if u else "USA → El Salvador"}</span><button id="theme" type="button" aria-label="Cambiar tema">◐</button></div></header><div class="shell"><aside>{links}{extra}</aside><main><div class="eyebrow">LOGISTICS / MARKETPLACE</div><h1>{E(title)}</h1>{body}</main></div><footer>{E(s["name"])} · {E(s["contact"])} · {E(s["address"])}</footer></body></html>')
  def do_GET(self):
-  p=urlsplit(self.path); path=p.path.strip('/') or 'shop'; q=parse_qs(p.query)
+  p=urlsplit(self.path); path=p.path.strip('/') or 'home'; q=parse_qs(p.query)
   if path in ['static/logo.png','static/style.css','static/app.js']:
    f=BASE/path; return self.send(f.read_bytes(),typ={'png':'image/png','css':'text/css','js':'text/javascript'}[f.suffix[1:]])
   try:
    with db() as c:
     u=self.identity(c); s=settings(c); csrf=u['csrf'] if u else ''
+    if path=='home':
+     if u:return self.redirect('/dashboard')
+     return self.page(c,u,s['name'],'<div class="hero landing"><small>ESTADOS UNIDOS · EL SALVADOR</small><h2>Tu mundo, más cerca.</h2><p>Compra en Estados Unidos, recibe en tu casillero y envía a El Salvador. Descubre productos y oportunidades de negocio en TARSIS SHOP.</p><a class="button" href="/shop">Explorar marketplace</a> <a class="button secondary" href="/login">Mi cuenta</a></div><div class="business-grid"><article><small>LOGÍSTICA</small><h3>Casillero internacional</h3><p>Recibe y consolida tus compras en Estados Unidos.</p><a href="/apply">Solicitar casillero →</a></article><article><small>COMERCIO</small><h3>TARSIS SHOP</h3><p>Productos nacionales e internacionales.</p><a href="/shop">Comprar →</a></article><article><small>EMPRENDIMIENTO</small><h3>Vende sin inventario</h3><p>Crea tu catálogo y gana comisiones por ventas confirmadas.</p><a href="/apply">Solicitar afiliación →</a></article><article><small>TIENDAS</small><h3>Únete a nuestra red</h3><p>Publica tu catálogo y recibe pedidos en El Salvador.</p><a href="/apply">Afiliar mi negocio →</a></article></div>')
     if path=='login':
      if u:return self.redirect('/dashboard')
      return self.page(c,u,'Iniciar sesión','<div class="login-layout"><div class="login-intro"><small>PORTAL EMPRESARIAL</small><h2>Tu negocio, sin fronteras.</h2><p>Gestiona compras, casilleros, envíos, tiendas y oportunidades comerciales desde una sola plataforma.</p><div class="feature-list"><span>01 · Logística internacional</span><span>02 · Marketplace nacional e internacional</span><span>03 · Red de vendedores y tiendas</span></div></div>'+panel('Acceso privado',form('login','',field('username','Usuario')+field('password','Contraseña','password'),'Iniciar sesión')+'<p>¿Necesitas una cuenta? <a href="/apply">Solicita acceso a TARSIS EXPRESS</a>.</p><p>'+E(s['contact'])+'</p>')+'</div>')
@@ -92,10 +96,18 @@ class App(BaseHTTPRequestHandler):
      rows=c.execute(sql,args).fetchall(); cards=''
      for r in rows:
       image=f'<img src="{E(safeimg(r["image"]))}" alt="Producto" loading="lazy">' if safeimg(r['image']) else '<div class="placeholder">▧</div>'
-      purchase=form('buy',csrf,hidden('product_id',r['id'])+hidden('seller_id',seller)+field('qty','Cantidad','number',1),'Comprar') if u and u['role']=='client' else '<a class="button" href="/login">Acceder para comprar</a>'
+      purchase=form('cart_add',csrf,hidden('product_id',r['id'])+hidden('seller_id',seller)+field('qty','Cantidad','number',1),'Agregar al carrito') if u and u['role']=='client' else '<a class="button" href="/login">Acceder para comprar</a>'
       cards+=f'<article class="product">{image}<small>{E(r["origin"])} · {E(r["category"])}</small><h3>{E(r["name"])}</h3><p>{E(r["description"])}</p><strong>{money(r["price"])}</strong><p>Disponibles: {r["stock"]}</p>{purchase}</article>'
      return self.page(c,u,s['shop'],f'<div class="hero"><small>COMPRAS SIN FRONTERAS</small><h2>Compra local.<br>Compra internacional.</h2><p>Tu conexión comercial entre Estados Unidos y El Salvador.</p></div><form method="get" class="filters">{field("q","Buscar",value=search,required=False)}{select("origin","Origen",[("","Todos"),("Nacional","Nacional"),("Internacional","Internacional")])}<button>Buscar</button></form><div class="products">{cards or "<p>El catálogo está listo para recibir productos aprobados.</p>"}</div>')
     if not u:return self.redirect('/login')
+    if path=='reports.csv':
+     require(u['role']=='admin')
+     import csv,io
+     days=integer(q.get('period',['30'])[0],1,366)
+     out=io.StringIO(); writer=csv.writer(out); writer.writerow(['Fecha','Pedidos','Ingresos USD','Costos USD','Comisiones USD','Margen USD'])
+     for r in c.execute("SELECT date(o.created),COUNT(DISTINCT o.id),SUM(i.price*i.qty),SUM(i.cost*i.qty),SUM(i.commission) FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.status='Entregado' AND o.paid>=o.total AND o.created>=datetime('now',?) GROUP BY date(o.created)",('-'+str(days)+' days',)):
+      writer.writerow([r[0],r[1],r[2]/100,r[3]/100,r[4]/100,(r[2]-r[3]-r[4])/100])
+     return self.send(out.getvalue(),typ='text/csv; charset=utf-8',headers={'Content-Disposition':'attachment; filename="tarsis-report.csv"'})
     role=u['role']; admin=role=='admin'; staff=role in ('admin','employee'); allowed={a for a,b in NAV[role]}|{'notifications','profile'}; require(path in allowed)
     body=''
     if path=='dashboard':
@@ -111,6 +123,19 @@ class App(BaseHTTPRequestHandler):
     elif path=='users':
      body=panel('Crear cuenta',form('user',csrf,field('username','Usuario')+field('name','Nombre')+field('email','Correo','email')+field('password','Contraseña temporal','password')+select('role','Rol',[(r,r) for r in ROLES if r!='admin'])+field('commission','Comisión %','number',60),'Crear cuenta'))
      body+=panel('Usuarios',table(['Usuario','Nombre','Rol','Casillero','Comisión','Estado / modificar'],[[E(r['username']),E(r['name']),E(r['role']),E(r['locker']),E(r['commission'])+'%',form('user_update',csrf,hidden('id',r['id'])+field('commission','Comisión','number',r['commission'])+select('active','Estado',[(r['active'],'Activo' if r['active'] else 'Suspendido'),(1-r['active'],'Suspendido' if r['active'] else 'Activo')])) if r['role']!='admin' else 'Principal'] for r in c.execute('SELECT * FROM users')]))
+    elif path=='cart':
+     require(role=='client')
+     rs=c.execute('SELECT ca.*,p.name,p.price,p.stock,p.approved FROM cart ca JOIN products p ON p.id=ca.product_id WHERE ca.client_id=?',(u['id'],)).fetchall()
+     body=panel('Mi carrito',table(['Producto','Precio','Cantidad','Subtotal','Acción'],[[E(r['name']),money(r['price']),str(r['qty']),money(r['price']*r['qty']),form('cart_remove',csrf,hidden('product_id',r['product_id'])+hidden('seller_id',r['seller_id']),'Eliminar')] for r in rs]))
+     if rs:body+=panel('Resumen del pedido','<h2>'+money(sum(r['price']*r['qty'] for r in rs))+'</h2><p>El precio y la disponibilidad se validan al confirmar. Pago sujeto a confirmación administrativa.</p>'+form('checkout',csrf,'','Confirmar pedido'))
+     body+='<a class="button" href="/shop">Seguir comprando</a>'
+    elif path=='reports':
+     require(admin)
+     period=q.get('period',['30'])[0]; days=integer(period,1,366); since='-'+str(days)+' days'
+     rows=c.execute("SELECT date(o.created) AS day,COUNT(DISTINCT o.id) AS orders,SUM(i.price*i.qty) AS revenue,SUM(i.cost*i.qty) AS costs,SUM(i.commission) AS commissions FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.status='Entregado' AND o.paid>=o.total AND o.created>=datetime('now',?) GROUP BY date(o.created) ORDER BY day DESC",(since,)).fetchall()
+     body=panel('Periodo','<form method="get" class="filters">'+select('period','Días',[('1','Hoy (últimas 24 horas)'),('7','7 días'),('30','30 días'),('365','365 días')])+'<button>Consultar</button></form><p>Periodo consultado: '+str(days)+' días. Ventas entregadas y pagadas.</p>')
+     body+=panel('Resultados comerciales',table(['Fecha','Pedidos','Ingresos','Costos','Comisiones','Margen'],[[E(r['day']),str(r['orders']),money(r['revenue']),money(r['costs']),money(r['commissions']),money(r['revenue']-r['costs']-r['commissions'])] for r in rows]))
+     body+='<a class="button" href="/reports.csv?period='+str(days)+'">Descargar CSV</a>'
     elif path=='products':
      body=panel('Nuevo producto',form('product',csrf,(select('store_id','Tienda',[('','TARSIS')]+[(r['id'],r['name']) for r in c.execute("SELECT * FROM users WHERE role='store'")]) if admin else '')+field('name','Producto')+field('description','Descripción')+field('category','Categoría')+select('origin','Origen',[(x,x) for x in ['Nacional','Internacional']])+field('cost','Costo USD','number',0)+field('extra','Gastos USD','number',0)+field('price','Precio USD','number',0)+field('stock','Inventario','number',0)+field('image','URL HTTPS de imagen',required=False)+(field('commission','Comisión específica % (vacío = vendedor)','number','',False) if admin else ''),'Crear producto'))
      rs=c.execute('SELECT * FROM products'+('' if admin else ' WHERE store_id=?'),() if admin else (u['id'],)).fetchall(); body+=panel('Inventario',table(['Producto','Origen','Precio','Stock','Aprobación','Actualizar'],[[E(r['name']),E(r['origin']),money(r['price']),E(r['stock']),'Publicado' if r['approved'] else 'Pendiente',form('product_update',csrf,hidden('id',r['id'])+field('name','Nombre',value=r['name'])+field('price','Precio','number',r['price']/100)+field('stock','Inventario','number',r['stock'])+(select('approved','Publicación',[(r['approved'],'Publicado' if r['approved'] else 'Oculto'),(1-r['approved'],'Oculto' if r['approved'] else 'Publicado')]) if admin else '' ))] for r in rs]))
@@ -152,7 +177,7 @@ class App(BaseHTTPRequestHandler):
   except PermissionError:self.send('Acceso denegado',403)
   except Exception as e:print(repr(e),flush=True); self.send('Error interno',500)
  def do_POST(self):
-  action=urlsplit(self.path).path.removeprefix('/action/'); dest={'user':'users','user_update':'users','product':'products','product_update':'products','package':'packages','shipment':'shipments','shipment_update':'shipments','buy':'orders','order_update':'orders','pickup':'orders','catalog':'catalog','withdraw':'finance','withdraw_update':'finance','application_update':'applications','claim':'claims','claim_update':'claims','settings':'settings','password':'profile'}.get(action,'dashboard')
+  action=urlsplit(self.path).path.removeprefix('/action/'); dest={'user':'users','user_update':'users','product':'products','product_update':'products','package':'packages','shipment':'shipments','shipment_update':'shipments','buy':'orders','cart_add':'cart','cart_remove':'cart','checkout':'orders','order_update':'orders','pickup':'orders','catalog':'catalog','withdraw':'finance','withdraw_update':'finance','application_update':'applications','claim':'claims','claim_update':'claims','settings':'settings','password':'profile'}.get(action,'dashboard')
   try:
    size=int(self.headers.get('Content-Length','0')); assert 0<size<65536; f=parse_qs(self.rfile.read(size).decode(),keep_blank_values=True); g=lambda k,d='':f.get(k,[d])[0]; origin=self.headers.get('Origin'); host=self.headers.get('Host'); require(not origin or urlsplit(origin).netloc==host); 
    with db() as c:
@@ -186,6 +211,32 @@ class App(BaseHTTPRequestHandler):
      require(staff); r=c.execute('SELECT * FROM shipments WHERE id=?',(integer(g('id')),)).fetchone(); require(r); assert g('status') in STATES+['Solicitado']; c.execute('UPDATE shipments SET status=?,paid=?,cost=?,tax=? WHERE id=?',(g('status'),cents(g('paid')) if admin else r['paid'],cents(g('cost')) if admin else r['cost'],cents(g('tax')) if admin else r['tax'],r['id'])); c.execute('UPDATE packages SET status=? WHERE id IN (SELECT package_id FROM shipment_items WHERE shipment_id=?)',(g('status') if g('status')!='Solicitado' else 'Recibido',r['id'])); notify(c,r['client_id'],'Envío #'+str(r['id'])+': '+g('status'))
     elif action=='catalog':
      require(role=='seller'); pid=integer(g('id')); require(c.execute('SELECT 1 FROM products WHERE id=? AND approved=1',(pid,)).fetchone()); old=c.execute('SELECT 1 FROM catalog WHERE seller_id=? AND product_id=?',(u['id'],pid)).fetchone(); c.execute('DELETE FROM catalog WHERE seller_id=? AND product_id=?' if old else 'INSERT INTO catalog VALUES(?,?)',(u['id'],pid))
+    elif action in ['cart_add','cart_remove']:
+     require(role=='client'); pid=integer(g('product_id')); sid=integer(g('seller_id') or '0')
+     if action=='cart_remove':c.execute('DELETE FROM cart WHERE client_id=? AND product_id=? AND seller_id=?',(u['id'],pid,sid))
+     else:
+      qty=integer(g('qty'),1,1000); p=c.execute('SELECT * FROM products WHERE id=? AND approved=1',(pid,)).fetchone(); require(p)
+      if sid:require(c.execute("SELECT 1 FROM users u JOIN catalog ca ON ca.seller_id=u.id WHERE u.id=? AND u.role='seller' AND u.active=1 AND ca.product_id=?",(sid,pid)).fetchone())
+      current=c.execute('SELECT COALESCE(SUM(qty),0) FROM cart WHERE client_id=? AND product_id=?',(u['id'],pid)).fetchone()[0]; assert current+qty<=p['stock']
+      c.execute('INSERT INTO cart VALUES(?,?,?,?) ON CONFLICT(client_id,product_id,seller_id) DO UPDATE SET qty=qty+excluded.qty',(u['id'],pid,sid,qty))
+    elif action=='checkout':
+     require(role=='client'); rows=c.execute('SELECT * FROM cart WHERE client_id=?',(u['id'],)).fetchall(); assert rows and len(rows)<=100
+     groups={}
+     for row in rows:
+      p=c.execute('SELECT * FROM products WHERE id=? AND approved=1 AND stock>=?',(row['product_id'],row['qty'])).fetchone(); require(p)
+      sid=row['seller_id']; qty=row['qty']; commission=0
+      if sid:
+       seller=c.execute("SELECT u.* FROM users u JOIN catalog ca ON ca.seller_id=u.id WHERE u.id=? AND u.role='seller' AND u.active=1 AND ca.product_id=?",(sid,p['id'])).fetchone(); require(seller)
+       commission=max(0,p['price']-p['cost']-p['extra'])*qty*(p['commission'] if p['commission'] is not None else seller['commission'])//100
+      c.execute('UPDATE products SET stock=stock-? WHERE id=?',(qty,p['id'])); groups.setdefault(sid,[]).append((p,qty,commission))
+     for sid,items in groups.items():
+      total=sum(p['price']*qty for p,qty,commission in items)
+      oid=c.execute('INSERT INTO orders(client_id,seller_id,total) VALUES(?,?,?)',(u['id'],sid or None,total)).lastrowid
+      for p,qty,commission in items:
+       c.execute('INSERT INTO order_items(order_id,product_id,store_id,qty,price,cost,commission) VALUES(?,?,?,?,?,?,?)',(oid,p['id'],p['store_id'],qty,p['price'],p['cost']+p['extra'],commission))
+       if p['store_id']:notify(c,p['store_id'],'Nuevo pedido #'+str(oid))
+      notify(c,u['id'],'Pedido creado #'+str(oid))
+     c.execute('DELETE FROM cart WHERE client_id=?',(u['id'],))
     elif action=='buy':
      require(role=='client'); pid=integer(g('product_id')); qty=integer(g('qty'),1,1000); p=c.execute('SELECT * FROM products WHERE id=? AND approved=1 AND stock>=?',(pid,qty)).fetchone(); require(p); seller=None; commission=0
      if g('seller_id'):
