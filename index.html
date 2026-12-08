@@ -14,6 +14,7 @@ body:not(.dark) td,body:not(.dark) th{border-bottom-color:#a4b2c2}
 body:not(.dark) header,body:not(.dark) .publicnav,body:not(.dark) .sitefooter{border-color:#8799ae}
 body:not(.dark) .empty,body:not(.dark) .demo-login{border-color:#8799ae}
 body:not(.dark) input:focus,body:not(.dark) select:focus,body:not(.dark) textarea:focus{border-color:#c45109;outline:2px solid #f97316;outline-offset:1px}
+.mark.custom,.mark.custom img,.mark:has(img){background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0}.mark.custom img{object-fit:contain}.account-avatar:is(img){background:transparent!important}
 </style><body><div style="padding:8px;text-align:center;background:#fff2d6;color:#633c00;font:600 13px system-ui">VISTA PREVIA VISUAL · Datos ficticios · admin / 101010 · Sin operaciones reales</div><div id="app"></div><dialog id="modal"></dialog><div id="notice" class="notice hidden"></div><script>
 const storage=(kind)=>{let fallback={};return {getItem(k){try{return window[kind].getItem(k)}catch{return fallback[k]||null}},setItem(k,v){fallback[k]=String(v);try{window[kind].setItem(k,v)}catch{}},removeItem(k){delete fallback[k];try{window[kind].removeItem(k)}catch{}}}};const safeSession=storage('sessionStorage'),safeLocal=storage('localStorage');
 // Dark by default; respect an explicitly saved light preference.
