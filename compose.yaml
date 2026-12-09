@@ -1,0 +1,6 @@
+services:
+  osp-logistics:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${OSP_BIND:-127.0.0.1}:${OSP_PORT:-8080}:80"
